@@ -1,0 +1,1085 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Organisation Événement — Tableau de bord</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Oswald:wght=500;600;700&family=Inter:wght=400;500;600;700&display=swap" rel="stylesheet">
+<script src="https://www.gstatic.com/firebasejs/10.13.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.13.2/firebase-database-compat.js"></script>
+<style>
+  :root{
+    --bg:#F4F6F1;
+    --surface:#FFFFFF;
+    --ink:#10160F;
+    --ink-soft:#52604F;
+    --line:#DCE3D5;
+    --pitch:#2F6B3C;
+    --pitch-dark:#1E4A29;
+    --pitch-pale:#E7F0E3;
+    --flood:#FFC93C;
+    --link-pale:#ECE7F7;
+    --link-ink:#4B3B7A;
+    --alert:#C0392B;
+    --alert-pale:#FBE6E3;
+    --radius:14px;
+    --shadow:0 2px 14px rgba(16,22,15,0.07);
+    --maxw:1000px;
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;}
+  body{
+    background:var(--bg);
+    color:var(--ink);
+    font-family:'Inter',system-ui,-apple-system,sans-serif;
+    line-height:1.45;
+    -webkit-font-smoothing:antialiased;
+  }
+  h1,h2,h3,.scorebox .num,.cat-card .pct{font-family:'Oswald',system-ui,sans-serif;}
+  a{color:var(--pitch-dark);}
+  button{font-family:inherit;}
+  :focus-visible{outline:3px solid var(--pitch-dark);outline-offset:2px;}
+  .wrap{max-width:var(--maxw);margin:0 auto;padding:0 16px 60px;}
+  .visually-hidden{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;}
+  .hidden{display:none !important;}
+
+  /* ---------- HEADER / SCOREBOARD ---------- */
+  header.top{
+    background:var(--pitch);
+    background-image:linear-gradient(160deg,var(--pitch) 0%,var(--pitch-dark) 100%);
+    color:#fff;
+    padding:18px 16px 22px;
+    border-bottom:4px solid var(--flood);
+  }
+  .top-inner{max-width:var(--maxw);margin:0 auto;}
+  .top-row{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;flex-wrap:wrap;}
+  .event-id h1{font-size:1.35rem;margin:0 0 2px;letter-spacing:.3px;font-weight:600;}
+  .event-id .sub{font-size:.85rem;opacity:.85;margin:0;}
+  .edit-event-btn{
+    background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.4);color:#fff;
+    border-radius:8px;padding:6px 10px;font-size:.75rem;cursor:pointer;min-height:36px;
+  }
+  .edit-event-btn:hover{background:rgba(255,255,255,.24);}
+
+  .scoreboard{
+    margin-top:16px;background:#0E1410;border-radius:12px;padding:12px 10px;
+    display:flex;gap:8px;justify-content:center;flex-wrap:wrap;border:1px solid rgba(255,255,255,.08);
+  }
+  .scorebox{text-align:center;min-width:64px;}
+  .scorebox .num{
+    font-size:1.9rem;font-weight:700;color:var(--flood);letter-spacing:1px;
+    font-variant-numeric:tabular-nums;line-height:1;
+  }
+  .scorebox .lbl{font-size:.62rem;text-transform:uppercase;letter-spacing:1.2px;color:#cdd6c8;margin-top:2px;}
+  .scoreboard.done-state{justify-content:center;}
+  .scoreboard.done-state .num{color:#9BD6A6;}
+
+  .overall-bar-wrap{margin-top:14px;}
+  .overall-bar-label{display:flex;justify-content:space-between;font-size:.78rem;margin-bottom:5px;opacity:.9;}
+  .bar-track{background:rgba(255,255,255,.18);border-radius:8px;height:10px;overflow:hidden;}
+  .bar-fill{background:var(--flood);height:100%;border-radius:8px;transition:width .4s ease;}
+  .stat-line{font-size:.76rem;opacity:.85;margin-top:8px;}
+
+  /* ---------- SYNERGY PANEL ---------- */
+  .synergy-panel{
+    background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);
+    margin-top:18px;box-shadow:var(--shadow);overflow:hidden;
+  }
+  .synergy-panel summary{
+    padding:13px 16px;font-weight:600;cursor:pointer;list-style:none;display:flex;align-items:center;gap:8px;
+  }
+  .synergy-panel summary::-webkit-details-marker{display:none;}
+  .synergy-panel summary::before{content:"▸";font-size:.8rem;color:var(--ink-soft);}
+  .synergy-panel[open] summary::before{content:"▾";}
+  .synergy-body{padding:0 16px 16px;font-size:.86rem;color:var(--ink-soft);}
+  .synergy-body ul{margin:0;padding-left:18px;}
+  .synergy-body li{margin-bottom:8px;}
+  .synergy-body strong{color:var(--ink);}
+
+  /* ---------- OVERVIEW CATEGORY CARDS ---------- */
+  .section-title{font-size:1.02rem;font-weight:600;margin:26px 0 10px;display:flex;align-items:center;gap:8px;}
+  .overview-grid{
+    display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px;
+  }
+  .cat-card{
+    background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);
+    padding:12px;cursor:pointer;text-align:left;box-shadow:var(--shadow);
+    border-top:4px solid var(--cat-color,var(--pitch));min-height:44px;
+  }
+  .cat-card:hover{border-color:var(--ink-soft);}
+  .cat-card.active{outline:3px solid var(--pitch-dark);outline-offset:1px;}
+  .cat-card .head{display:flex;align-items:center;gap:6px;font-size:.82rem;font-weight:600;margin-bottom:8px;}
+  .cat-card .icon{font-size:1rem;}
+  .cat-card .pct{font-size:1.3rem;font-weight:700;}
+  .cat-card .count{font-size:.74rem;color:var(--ink-soft);margin-top:1px;}
+  .cat-card .mini-track{background:var(--pitch-pale);border-radius:6px;height:6px;margin-top:8px;overflow:hidden;}
+  .cat-card .mini-fill{background:var(--cat-color,var(--pitch));height:100%;}
+
+  /* ---------- CONTROLS ---------- */
+  .controls{
+    display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:22px;
+    background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:12px;box-shadow:var(--shadow);
+  }
+  .controls input[type="search"], .controls select{
+    border:1px solid var(--line);border-radius:8px;padding:9px 10px;font-size:.85rem;background:#fff;color:var(--ink);min-height:40px;
+  }
+  .controls input[type="search"]{flex:1 1 160px;min-width:140px;}
+  .controls select{flex:0 1 170px;}
+  .controls label{font-size:.7rem;text-transform:uppercase;color:var(--ink-soft);display:block;margin-bottom:3px;letter-spacing:.5px;}
+  .control-field{display:flex;flex-direction:column;}
+  .btn{
+    border:none;border-radius:9px;padding:10px 16px;font-size:.85rem;font-weight:600;cursor:pointer;min-height:42px;
+  }
+  .btn-primary{background:var(--pitch);color:#fff;}
+  .btn-primary:hover{background:var(--pitch-dark);}
+  .btn-ghost{background:transparent;border:1px solid var(--line);color:var(--ink);}
+  .btn-ghost:hover{background:var(--pitch-pale);}
+  .btn-danger{background:var(--alert);color:#fff;}
+  .btn-row{display:flex;gap:8px;flex-wrap:wrap;margin-left:auto;}
+
+  /* ---------- TASK LIST ---------- */
+  .task-list{display:flex;flex-direction:column;gap:10px;margin-top:16px;}
+  .task-card{
+    background:var(--surface);border:1px solid var(--line);border-left:6px solid var(--cat-color,var(--pitch));
+    border-radius:var(--radius);padding:13px 14px;box-shadow:var(--shadow);
+  }
+  .task-top{display:flex;justify-content:space-between;gap:10px;align-items:flex-start;}
+  .task-title{font-weight:600;font-size:.97rem;margin:0 0 4px;}
+  .task-meta{display:flex;gap:8px;flex-wrap:wrap;font-size:.76rem;color:var(--ink-soft);margin-top:4px;}
+  .pill{display:inline-flex;align-items:center;gap:4px;border-radius:20px;padding:3px 9px;font-size:.72rem;font-weight:600;}
+  .pill-cat{background:var(--pitch-pale);color:var(--pitch-dark);}
+  .pill-link{background:var(--link-pale);color:var(--link-ink);}
+  .pill-status{border:none;cursor:pointer;min-height:30px;}
+  .pill-todo{background:#EDEFE9;color:#46523F;}
+  .pill-in_progress{background:#FFEFC4;color:#7A5800;}
+  .pill-done{background:#DFF1E1;color:#1E5A2A;}
+  .due-overdue{color:var(--alert);font-weight:700;}
+  .task-actions{display:flex;gap:6px;flex-shrink:0;}
+  .icon-btn{
+    background:transparent;border:1px solid var(--line);border-radius:8px;width:34px;height:34px;
+    display:flex;align-items:center;justify-content:center;cursor:pointer;font-size:.95rem;
+  }
+  .icon-btn:hover{background:var(--pitch-pale);}
+  .task-notes{font-size:.82rem;color:var(--ink-soft);margin-top:7px;white-space:pre-wrap;}
+  .task-links{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;}
+  .empty-state{
+    text-align:center;padding:40px 20px;color:var(--ink-soft);background:var(--surface);
+    border:1px dashed var(--line);border-radius:var(--radius);
+  }
+
+  /* ---------- MODAL ---------- */
+  .modal-overlay{
+    position:fixed;inset:0;background:rgba(16,22,15,.55);display:flex;align-items:flex-end;justify-content:center;
+    padding:0;z-index:50;
+  }
+  .modal-overlay.hidden{display:none;}
+  .modal{
+    background:var(--surface);width:100%;max-width:520px;border-radius:18px 18px 0 0;
+    padding:20px;max-height:92vh;overflow-y:auto;
+  }
+  @media(min-width:680px){
+    .modal-overlay{align-items:center;}
+    .modal{border-radius:18px;}
+  }
+  .modal h2{margin:0 0 14px;font-size:1.1rem;}
+  .field{margin-bottom:13px;}
+  .field label{display:block;font-size:.78rem;font-weight:600;margin-bottom:5px;}
+  .field .hint{font-size:.72rem;color:var(--ink-soft);font-weight:400;display:block;margin-top:2px;}
+  .field input,.field select,.field textarea{
+    width:100%;border:1px solid var(--line);border-radius:8px;padding:9px 10px;font-size:.9rem;font-family:inherit;
+    background:#fff;color:var(--ink);
+  }
+  .field textarea{min-height:70px;resize:vertical;}
+  .links-group{display:flex;flex-wrap:wrap;gap:6px;}
+  .link-check{
+    display:flex;align-items:center;gap:5px;border:1px solid var(--line);border-radius:20px;padding:5px 10px;
+    font-size:.78rem;cursor:pointer;background:#fff;
+  }
+  .link-check input{width:auto;margin:0;}
+  .modal-actions{display:flex;gap:8px;justify-content:flex-end;margin-top:16px;flex-wrap:wrap;}
+  .modal-actions .btn-danger{margin-right:auto;}
+
+  /* ---------- FOOTER ---------- */
+  footer.app-footer{
+    margin-top:30px;border-top:1px solid var(--line);padding-top:16px;font-size:.8rem;color:var(--ink-soft);
+  }
+  .shared-note{
+    background:var(--alert-pale);color:#7A2A1F;border-radius:10px;padding:10px 12px;font-size:.78rem;margin-bottom:14px;
+    display:flex;gap:8px;align-items:flex-start;
+  }
+  .shared-note.danger{background:#FDEAEA;border:1px solid var(--alert);font-weight:600;}
+  .shared-note.ok{background:var(--pitch-pale);color:var(--pitch-dark);}
+  .sync-status{font-size:.74rem;color:var(--ink-soft);display:flex;align-items:center;gap:8px;flex-wrap:wrap;}
+  .dot{width:7px;height:7px;border-radius:50%;background:var(--pitch);display:inline-block;flex-shrink:0;}
+
+  .toast{
+    position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:var(--ink);color:#fff;
+    padding:10px 18px;border-radius:24px;font-size:.85rem;z-index:100;box-shadow:var(--shadow);
+    opacity:0;transition:opacity .25s ease;max-width:90vw;text-align:center;
+  }
+  .toast.show{opacity:1;}
+
+  @media(max-width:480px){
+    .event-id h1{font-size:1.12rem;}
+    .scorebox .num{font-size:1.5rem;}
+    .scorebox{min-width:52px;}
+  }
+</style>
+</head>
+<body>
+
+<header class="top">
+  <div class="top-inner">
+    <div class="top-row">
+      <div class="event-id">
+        <h1 id="eventNameDisplay">Culte &amp; Festival International</h1>
+        <p class="sub" id="eventSubDisplay">Stade — 8 août 2026</p>
+      </div>
+      <button class="edit-event-btn hidden" id="editEventBtn" type="button">✏️ Modifier l'événement</button>
+    </div>
+
+    <div class="scoreboard" id="scoreboard" role="timer" aria-live="off"></div>
+
+    <div class="overall-bar-wrap">
+      <div class="overall-bar-label">
+        <span id="overallLabel">0 / 0 tâches faites</span>
+        <span id="overallPct">0%</span>
+      </div>
+      <div class="bar-track"><div class="bar-fill" id="overallFill" style="width:0%"></div></div>
+      <p class="stat-line" id="synergyStat"></p>
+    </div>
+  </div>
+</header>
+
+<main class="wrap">
+  <div id="roleIndicator" style="margin-top:10px; font-size:0.8rem; text-align:right; color:var(--ink-soft);"></div>
+
+  <details class="synergy-panel">
+    <summary>🔗 Carte des synergies entre pôles</summary>
+    <div class="synergy-body">
+      <p>Chaque pôle gère ses tâches de façon autonome, mais certaines actions nécessitent une coordination directe avec d'autres pôles.</p>
+      <ul>
+        <li><strong>Communication ↔ Programme</strong> : les affiches, posts et annonces doivent refléter le déroulé réel (horaires, intervenants confirmés).</li>
+        <li><strong>Communication ↔ Budget</strong> : les impressions et le plan média dépendent du budget validé.</li>
+        <li><strong>Sécurité ↔ Bénévoles</strong> : brief sur les consignes de sécurité obligatoire avant le jour J.</li>
+        <li><strong>Sécurité ↔ Logistique stade</strong> : les plans dépendent directement de l'implantation générale.</li>
+        <li><strong>Technique ↔ Programme</strong> : le déroulé technique suit le programme général.</li>
+      </ul>
+    </div>
+  </details>
+
+  <h2 class="section-title">📊 Avancement par pôle</h2>
+  <div class="overview-grid" id="overviewGrid"></div>
+
+  <h2 class="section-title">🗂️ Tâches</h2>
+  <div class="controls">
+    <div class="control-field" style="flex:1 1 160px;">
+      <label for="searchInput">Rechercher</label>
+      <input type="search" id="searchInput" placeholder="Titre, responsable, note…">
+    </div>
+    <div class="control-field">
+      <label for="filterCategory">Pôle</label>
+      <select id="filterCategory"><option value="all">Tous les pôles</option></select>
+    </div>
+    <div class="control-field">
+      <label for="filterStatus">Statut</label>
+      <select id="filterStatus">
+        <option value="all">Tous les statuts</option>
+        <option value="todo">À faire</option>
+        <option value="in_progress">En cours</option>
+        <option value="done">Fait</option>
+      </select>
+    </div>
+    <div class="btn-row">
+      <button class="btn btn-primary" id="addTaskBtn" type="button">+ Nouvelle tâche</button>
+    </div>
+  </div>
+
+  <div class="task-list" id="taskList"></div>
+
+  <footer class="app-footer">
+    <div class="shared-note" id="sharedNote">
+      <span aria-hidden="true">⚠️</span>
+      <span id="sharedNoteText">Chargement du mode de sauvegarde…</span>
+    </div>
+    <div class="sync-status">
+      <span class="dot" id="syncDot"></span><span id="syncText">Synchronisé</span>
+      <span id="backendLabel" style="opacity:.7;">·</span>
+    </div>
+    <div class="btn-row" style="margin:14px 0;">
+      <button class="btn btn-ghost" id="exportBtn" type="button">⬇️ Exporter (JSON)</button>
+      <button class="btn btn-ghost hidden" id="importBtn" type="button">⬆️ Importer</button>
+      <input type="file" id="importFile" accept="application/json" class="visually-hidden">
+      <button class="btn btn-ghost hidden" id="resetBtn" type="button" style="color:var(--alert);border-color:var(--alert);">↺ Réinitialiser l'application</button>
+      <button class="btn btn-ghost" id="changeRoleBtn" type="button" style="margin-left:auto;">👤 Changer de rôle</button>
+    </div>
+  </footer>
+</main>
+
+<div class="modal-overlay hidden" id="roleModalOverlay">
+  <div class="modal" role="dialog" aria-modal="true">
+    <h2>Choisissez votre niveau d'accès</h2>
+    <div style="display:flex; flex-direction:column; gap:12px; margin-top:15px;">
+      <button class="btn btn-ghost" id="selectUserRoleBtn" type="button" style="padding:15px; text-align:left;">
+        <strong>👤 Utilisateur standard</strong><br>
+        <span style="font-size:0.75rem; color:var(--ink-soft);">Peut créer et éditer des tâches, mettre à jour les statuts.</span>
+      </button>
+      <button class="btn btn-primary" id="selectAdminRoleBtn" type="button" style="padding:15px; text-align:left;">
+        <strong>🔑 Administrateur</strong><br>
+        <span style="font-size:0.75rem; opacity:0.9;">Accès total : supprimer des tâches, modifier l'événement, réinitialiser.</span>
+      </button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay hidden" id="adminPasswordModalOverlay">
+  <div class="modal" role="dialog" aria-modal="true">
+    <h2>Mot de passe Administrateur</h2>
+    <form id="adminPasswordForm">
+      <div class="field">
+        <label for="adminPasswordInput">Entrez le mot de passe</label>
+        <input type="password" id="adminPasswordInput" required placeholder="Par défaut : admin">
+        <span id="passwordError" style="color:var(--alert); font-size:0.75rem; display:none; margin-top:5px;">Mot de passe incorrect.</span>
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-ghost" id="cancelAdminPasswordBtn">Annuler</button>
+        <button type="submit" class="btn btn-primary">Valider</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div class="modal-overlay hidden" id="taskModalOverlay">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="taskModalTitle">
+    <h2 id="taskModalTitle">Nouvelle tâche</h2>
+    <form id="taskForm">
+      <input type="hidden" id="taskId">
+      <div class="field">
+        <label for="taskTitle">Titre de la tâche</label>
+        <input type="text" id="taskTitle" required>
+      </div>
+      <div class="field">
+        <label for="taskCategory">Pôle</label>
+        <select id="taskCategory" required></select>
+      </div>
+      <div class="field">
+        <label for="taskOwner">Assigné à</label>
+        <input type="text" id="taskOwner" placeholder="Marie Dupont, Équipe ABC…">
+      </div>
+      <div class="field">
+        <label for="taskDue">Échéance</label>
+        <input type="date" id="taskDue">
+      </div>
+      <div class="field">
+        <label for="taskStatus">Statut</label>
+        <select id="taskStatus">
+          <option value="todo">À faire</option>
+          <option value="in_progress">En cours</option>
+          <option value="done">Fait</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>Lié aux pôles</label>
+        <div class="links-group" id="taskLinksGroup"></div>
+      </div>
+      <div class="field">
+        <label for="taskNotes">Notes</label>
+        <textarea id="taskNotes" placeholder="Détails, contacts, liens…"></textarea>
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-danger hidden" id="deleteTaskBtn">Supprimer</button>
+        <button type="button" class="btn btn-ghost" id="cancelTaskBtn">Annuler</button>
+        <button type="submit" class="btn btn-primary">Enregistrer</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div class="modal-overlay hidden" id="eventModalOverlay">
+  <div class="modal" role="dialog" aria-modal="true">
+    <h2>Modifier l'événement</h2>
+    <form id="eventForm">
+      <div class="field">
+        <label for="eventNameInput">Nom de l'événement</label>
+        <input type="text" id="eventNameInput" required>
+      </div>
+      <div class="field">
+        <label for="eventPlaceInput">Lieu</label>
+        <input type="text" id="eventPlaceInput">
+      </div>
+      <div class="field">
+        <label for="eventDateInput">Date du Jour J</label>
+        <input type="date" id="eventDateInput" required>
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-ghost" id="cancelEventBtn">Annuler</button>
+        <button type="submit" class="btn btn-primary">Enregistrer</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div class="modal-overlay hidden" id="nameModalOverlay">
+  <div class="modal" role="dialog" aria-modal="true">
+    <h2>Bienvenue 👋</h2>
+    <p style="font-size:.88rem;color:var(--ink-soft);margin-top:-6px;">Indiquez votre prénom pour signer vos modifications.</p>
+    <form id="nameForm">
+      <div class="field">
+        <label for="nameInput">Votre prénom</label>
+        <input type="text" id="nameInput" placeholder="Ex : Sarah" required>
+      </div>
+      <div class="modal-actions">
+        <button type="submit" class="btn btn-primary">Continuer</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+(function(){
+  "use strict";
+
+  // ============================================================
+  // CONFIGURATION FIREBASE
+  // ============================================================
+  var FIREBASE_CONFIG = {
+    apiKey: "VOTRE_API_KEY",
+    authDomain: "VOTRE_PROJET.firebaseapp.com",
+    databaseURL: "https://VOTRE_PROJET-default-rtdb.firebaseio.com",
+    projectId: "VOTRE_PROJET"
+  };
+
+  // CHANGEZ LE MOT DE PASSE ADMIN ICI SI SOUHAITÉ
+  var ADMIN_PASSWORD = "admin"; 
+
+  var STORAGE_KEY = "event-org-data-v3";
+  var NAME_KEY = "event-org-organizer-name";
+  var ROLE_KEY = "event-org-user-role";
+
+  var CATEGORIES = [
+    {id:"admin", label:"Administratif & Légal", icon:"📋", color:"#2F6B3C"},
+    {id:"stade", label:"Logistique Stade", icon:"🏟️", color:"#1F4E5F"},
+    {id:"securite", label:"Sécurité & Secours", icon:"🛟", color:"#B23A2E"},
+    {id:"programme", label:"Programme & Intervenants", icon:"🎤", color:"#6A4C93"},
+    {id:"technique", label:"Technique Son/Lumière/Écran", icon:"🔊", color:"#1F6F78"},
+    {id:"communication", label:"Communication & Marketing", icon:"📣", color:"#C9821E"},
+    {id:"benevoles", label:"Bénévoles & Équipe", icon:"🤝", color:"#3D7A5C"},
+    {id:"restauration", label:"Restauration & Accueil", icon:"🍽️", color:"#C2622D"},
+    {id:"budget", label:"Budget & Partenaires", icon:"💰", color:"#8A6D3B"},
+    {id:"jourj", label:"Jour J — Run sheet", icon:"🚩", color:"#14181F"}
+  ];
+
+  var state = {
+    info: { name: "Culte & Festival International", place: "Stade", date: "2026-08-08" },
+    tasks: {}
+  };
+
+  var currentUserRole = "user"; // 'user' ou 'admin'
+  var organizerName = "";
+  var currentFilterCategory = "all";
+  var currentFilterStatus = "all";
+  var currentSearchQuery = "";
+  var fbDatabase = null;
+  var isFirebaseConnected = false;
+
+  function uid(){
+    if(window.crypto && window.crypto.randomUUID) return window.crypto.randomUUID();
+    return "t_" + Math.random().toString(36).slice(2) + Date.now();
+  }
+
+  function getTasksArray() {
+    return Object.keys(state.tasks).map(function(k) {
+      return state.tasks[k];
+    });
+  }
+
+  function detectBackend(){
+    if(FIREBASE_CONFIG.apiKey && FIREBASE_CONFIG.apiKey !== "VOTRE_API_KEY"){
+      try {
+        if(!firebase.apps.length){ firebase.initializeApp(FIREBASE_CONFIG); }
+        fbDatabase = firebase.database();
+        isFirebaseConnected = true;
+        return "firebase";
+      } catch(e) {
+        console.error(e);
+      }
+    }
+    return "local";
+  }
+
+  function setupRealtimeSync(){
+    if(!isFirebaseConnected) {
+      updateBackendUI("local");
+      loadLocalData();
+      renderAll();
+      return;
+    }
+
+    updateBackendUI("firebase");
+
+    // Ecoute en temps réel de l'info de l'événement
+    fbDatabase.ref("info").on("value", function(snap){
+      var val = snap.val();
+      if(val) {
+        state.info = val;
+        renderEventInfo();
+      }
+    });
+
+    // Ecoute en temps réel distribuée de TOUTES les tâches
+    fbDatabase.ref("tasks").on("value", function(snap){
+      var val = snap.val();
+      state.tasks = val || {};
+      renderAll();
+    });
+  }
+
+  function saveTaskToBackend(task) {
+    task.editedBy = organizerName || "Anonyme";
+    task.updatedAt = Date.now();
+    if(isFirebaseConnected) {
+      fbDatabase.ref("tasks/" + task.id).set(task);
+    } else {
+      state.tasks[task.id] = task;
+      saveLocalData();
+      renderAll();
+    }
+  }
+
+  function deleteTaskFromBackend(id) {
+    if(currentUserRole !== 'admin') return;
+    if(isFirebaseConnected) {
+      fbDatabase.ref("tasks/" + id).remove();
+    } else {
+      delete state.tasks[id];
+      saveLocalData();
+      renderAll();
+    }
+  }
+
+  function saveEventInfoToBackend(info) {
+    if(currentUserRole !== 'admin') return;
+    if(isFirebaseConnected) {
+      fbDatabase.ref("info").set(info);
+    } else {
+      state.info = info;
+      saveLocalData();
+      renderEventInfo();
+      renderAll();
+    }
+  }
+
+  function saveLocalData(){
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+  }
+
+  function loadLocalData(){
+    var raw = localStorage.getItem(STORAGE_KEY);
+    if(raw){
+      try {
+        var parsed = JSON.parse(raw);
+        if(parsed) {
+          state.info = parsed.info || state.info;
+          state.tasks = parsed.tasks || {};
+          if(Array.isArray(state.tasks)) {
+            var map = {};
+            state.tasks.forEach(function(t){ map[t.id] = t; });
+            state.tasks = map;
+          }
+        }
+      } catch(e){}
+    }
+  }
+
+  function updateBackendUI(type){
+    var note = document.getElementById("sharedNote");
+    var noteText = document.getElementById("sharedNoteText");
+    var dot = document.getElementById("syncDot");
+    var txt = document.getElementById("syncText");
+
+    if(type === "firebase"){
+      note.className = "shared-note ok";
+      noteText.textContent = "Mode multi-utilisateurs en ligne activé. Synchronisation instantanée active.";
+      dot.style.background = "var(--pitch)";
+      txt.textContent = "Connecté au Cloud";
+    } else {
+      note.className = "shared-note";
+      noteText.textContent = "Mode local unique. configurez Firebase dans le code pour travailler à plusieurs.";
+      dot.style.background = "var(--ink-soft)";
+      txt.textContent = "Hors ligne (Local)";
+    }
+  }
+
+  function applyRolePermissions() {
+    var editBtn = document.getElementById("editEventBtn");
+    var resetBtn = document.getElementById("resetBtn");
+    var importBtn = document.getElementById("importBtn");
+    var indicator = document.getElementById("roleIndicator");
+
+    if(currentUserRole === "admin") {
+      editBtn.classList.remove("hidden");
+      resetBtn.classList.remove("hidden");
+      importBtn.classList.remove("hidden");
+      indicator.innerHTML = "🔴 Mode : <strong>Administrateur</strong>";
+    } else {
+      editBtn.classList.add("hidden");
+      resetBtn.classList.add("hidden");
+      importBtn.classList.add("hidden");
+      indicator.innerHTML = "👤 Mode : <strong>Utilisateur Standard</strong>";
+    }
+    renderAll();
+  }
+
+  function renderEventInfo(){
+    document.getElementById("eventNameDisplay").textContent = state.info.name;
+    var options = { day: 'numeric', month: 'long', year: 'numeric' };
+    var dateStr = state.info.date;
+    try {
+      if(dateStr) {
+        var d = new Date(dateStr);
+        if(!isNaN(d.getTime())) dateStr = d.toLocaleDateString('fr-FR', options);
+      }
+    } catch(e){}
+    document.getElementById("eventSubDisplay").textContent = (state.info.place || "Stade") + " — " + dateStr;
+  }
+
+  function renderScoreboard(){
+    var container = document.getElementById("scoreboard");
+    if(!state.info.date) { container.innerHTML = ""; return; }
+    var diff = new Date(state.info.date + "T00:00:00") - new Date();
+    if(diff <= 0){
+      container.className = "scoreboard done-state";
+      container.innerHTML = '<div class="scorebox"><div class="num">JOUR J</div><div class="lbl">L\'événement a débuté</div></div>';
+      return;
+    }
+    container.className = "scoreboard";
+    var d = Math.floor(diff/(1000*60*60*24));
+    var h = Math.floor((diff/(1000*60*60))%24);
+    var m = Math.floor((diff/(1000*60))%60);
+    var s = Math.floor((diff/1000)%60);
+
+    container.innerHTML = 
+      '<div class="scorebox"><div class="num">'+d+'</div><div class="lbl">Jours</div></div>'+
+      '<div class="scorebox"><div class="num">'+String(h).padStart(2,'0')+'</div><div class="lbl">Heures</div></div>'+
+      '<div class="scorebox"><div class="num">'+String(m).padStart(2,'0')+'</div><div class="lbl">Min</div></div>'+
+      '<div class="scorebox"><div class="num">'+String(s).padStart(2,'0')+'</div><div class="lbl">Sec</div></div>';
+  }
+
+  function renderAll(){
+    renderEventInfo();
+    var arr = getTasksArray();
+    var total = arr.length;
+    var done = arr.filter(function(t){return t.status==='done';}).length;
+    var pct = total > 0 ? Math.round((done/total)*100) : 0;
+
+    document.getElementById("overallLabel").textContent = done + " / " + total + " tâches terminées";
+    document.getElementById("overallPct").textContent = pct + "%";
+    document.getElementById("overallFill").style.width = pct + "%";
+
+    // Calculs synergies
+    var synced = arr.filter(function(t){ return t.links && t.links.length > 0; }).length;
+    document.getElementById("synergyStat").textContent = synced + " tâches impliquent des synergies transversales entre pôles.";
+
+    // Cartes catégories
+    var grid = document.getElementById("overviewGrid");
+    grid.innerHTML = "";
+    CATEGORIES.forEach(function(cat){
+      var catTasks = arr.filter(function(t){return t.category === cat.id;});
+      var cTotal = catTasks.length;
+      var cDone = catTasks.filter(function(t){return t.status === 'done';}).length;
+      var cPct = cTotal > 0 ? Math.round((cDone/cTotal)*100) : 0;
+
+      var card = document.createElement("button");
+      card.type = "button";
+      card.className = "cat-card" + (currentFilterCategory === cat.id ? " active" : "");
+      card.style.setProperty("--cat-color", cat.color);
+      card.innerHTML = 
+        '<div class="head"><span class="icon">'+cat.icon+'</span><span>'+cat.label+'</span></div>'+
+        '<div class="pct">'+cPct+'%</div>'+
+        '<div class="count">'+cDone+' / '+cTotal+' fait</div>'+
+        '<div class="mini-track"><div class="mini-fill" style="width:'+cPct+'%"></div></div>';
+      
+      card.onclick = function(){
+        currentFilterCategory = (currentFilterCategory === cat.id) ? "all" : cat.id;
+        document.getElementById("filterCategory").value = currentFilterCategory;
+        renderAll();
+      };
+      grid.appendChild(card);
+    });
+
+    // Liste des tâches filtrée
+    var listEl = document.getElementById("taskList");
+    listEl.innerHTML = "";
+
+    var filtered = arr.filter(function(t){
+      if(currentFilterCategory !== "all" && t.category !== currentFilterCategory) return false;
+      if(currentFilterStatus !== "all" && t.status !== currentFilterStatus) return false;
+      if(currentSearchQuery){
+        var q = currentSearchQuery.toLowerCase();
+        var tTitle = (t.title||"").toLowerCase();
+        var tOwner = (t.owner||"").toLowerCase();
+        var tNotes = (t.notes||"").toLowerCase();
+        if(!tTitle.includes(q) && !tOwner.includes(q) && !tNotes.includes(q)) return false;
+      }
+      return true;
+    });
+
+    // Tri par date
+    filtered.sort(function(a,b){
+      if(!a.due) return 1; if(!b.due) return -1;
+      return new Date(a.due) - new Date(b.due);
+    });
+
+    if(filtered.length === 0){
+      listEl.innerHTML = '<div class="empty-state">Aucune tâche ne correspond aux critères actuels.</div>';
+      return;
+    }
+
+    filtered.forEach(function(t){
+      var cMeta = CATEGORIES.find(function(c){return c.id === t.category;});
+      var card = document.createElement("div");
+      card.className = "task-card";
+      card.style.setProperty("--cat-color", cMeta ? cMeta.color : "var(--pitch)");
+
+      var statusLbl = "À faire"; var statusClass = "pill-todo";
+      if(t.status==='in_progress'){ statusLbl="En cours"; statusClass="pill-in_progress"; }
+      else if(t.status==='done'){ statusLbl="Terminée"; statusClass="pill-done"; }
+
+      var isOverdue = false;
+      if(t.status !== 'done' && t.due){
+        var today = new Date().toISOString().split('T')[0];
+        if(t.due < today) isOverdue = true;
+      }
+
+      var dateString = t.due ? new Date(t.due).toLocaleDateString('fr-FR',{day:'numeric',month:'short'}) : "Pas d'échéance";
+
+      var synPills = "";
+      if(t.links && t.links.length > 0){
+        t.links.forEach(function(lk){
+          var targetCat = CATEGORIES.find(function(c){return c.id === lk;});
+          if(targetCat) synPills += '<span class="pill pill-link">🔗 ' + targetCat.label + '</span>';
+        });
+      }
+
+      var signature = "";
+      if(t.editedBy) {
+        signature = ' · <span style="font-style:italic;">Modifié par ' + t.editedBy + '</span>';
+      }
+
+      card.innerHTML = `
+        <div class="task-top">
+          <div style="flex:1;">
+            <h3 class="task-title">${escapeHtml(t.title)}</h3>
+            <div class="task-meta">
+              <span class="pill pill-cat">${cMeta ? cMeta.icon + ' ' + cMeta.label : t.category}</span>
+              <span class="${isOverdue ? 'due-overdue' : ''}">📅 ${dateString} ${isOverdue ? '(En retard)' : ''}</span>
+              <span>👤 ${escapeHtml(t.owner)}</span>
+              ${signature}
+            </div>
+          </div>
+          <div class="task-actions">
+            <button class="pill pill-status ${statusClass}" type="button" data-id="${t.id}" id="statusToggle-${t.id}">${statusLbl} 🔄</button>
+            <button class="icon-btn" type="button" data-id="${t.id}" id="editBtn-${t.id}">✏️</button>
+          </div>
+        </div>
+        ${t.notes ? `<div class="task-notes">${escapeHtml(t.notes)}</div>` : ''}
+        ${synPills ? `<div class="task-links">${synPills}</div>` : ''}
+      `;
+
+      listEl.appendChild(card);
+
+      // Evenements interactifs rapides
+      document.getElementById("statusToggle-"+t.id).onclick = function(){
+        var next = "todo";
+        if(t.status === "todo") next = "in_progress";
+        else if(t.status === "in_progress") next = "done";
+        t.status = next;
+        saveTaskToBackend(t);
+      };
+
+      document.getElementById("editBtn-"+t.id).onclick = function(){
+        openTaskModal(t.id);
+      };
+    });
+  }
+
+  function escapeHtml(str) {
+    if(!str) return "";
+    return str.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#039;");
+  }
+
+  function showToast(m){
+    var el = document.getElementById("toast");
+    el.textContent = m; el.classList.add("show");
+    setTimeout(function(){el.classList.remove("show");}, 3000);
+  }
+
+  function openModalEl(el){ el.classList.remove("hidden"); document.body.style.overflow="hidden"; }
+  function closeModalEl(el){ el.classList.add("hidden"); document.body.style.overflow=""; }
+
+  function openTaskModal(id){
+    var titleEl = document.getElementById("taskModalTitle");
+    var form = document.getElementById("taskForm");
+    form.reset();
+
+    var delBtn = document.getElementById("deleteTaskBtn");
+    if(currentUserRole === "admin") {
+      delBtn.classList.remove("hidden");
+    } else {
+      delBtn.classList.add("hidden");
+    }
+
+    var linksGroup = document.getElementById("taskLinksGroup");
+    linksGroup.innerHTML = "";
+
+    if(id){
+      titleEl.textContent = "Modifier la tâche";
+      var t = state.tasks[id];
+      if(!t) return;
+      document.getElementById("taskId").value = t.id;
+      document.getElementById("taskTitle").value = t.title;
+      document.getElementById("taskCategory").value = t.category;
+      document.getElementById("taskOwner").value = t.owner === "À assigner" ? "" : t.owner;
+      document.getElementById("taskDue").value = t.due || "";
+      document.getElementById("taskStatus").value = t.status;
+
+      CATEGORIES.forEach(function(c){
+        var isChecked = t.links && t.links.includes(c.id);
+        var lbl = document.createElement("label");
+        lbl.className = "link-check";
+        lbl.innerHTML = '<input type="checkbox" name="taskLinks" value="'+c.id+'" '+(isChecked?'checked':'')+'> ' + c.icon + ' ' + c.id;
+        linksGroup.appendChild(lbl);
+      });
+    } else {
+      titleEl.textContent = "Nouvelle tâche";
+      document.getElementById("taskId").value = "";
+      CATEGORIES.forEach(function(c){
+        var lbl = document.createElement("label");
+        lbl.className = "link-check";
+        lbl.innerHTML = '<input type="checkbox" name="taskLinks" value="'+c.id+'"> ' + c.icon + ' ' + c.id;
+        linksGroup.appendChild(lbl);
+      });
+    }
+    openModalEl(document.getElementById("taskModalOverlay"));
+  }
+
+  // --- ACTIONS INITIALISATION ET FORMULAIRES ---
+  window.onload = function(){
+    var b = detectBackend();
+    
+    // Remplissage selects catégories
+    var fCat = document.getElementById("filterCategory");
+    var tCat = document.getElementById("taskCategory");
+    CATEGORIES.forEach(function(c){
+      var o1 = document.createElement("option"); o1.value = c.id; o1.textContent = c.icon + " " + c.label;
+      fCat.appendChild(o1);
+      var o2 = document.createElement("option"); o2.value = c.id; o2.textContent = c.icon + " " + c.label;
+      tCat.appendChild(o2);
+    });
+
+    // Verification du prénom
+    var cachedName = localStorage.getItem(NAME_KEY);
+    if(cachedName) {
+      organizerName = cachedName;
+      checkRoleSession();
+    } else {
+      openModalEl(document.getElementById("nameModalOverlay"));
+    }
+
+    setupRealtimeSync();
+    setInterval(renderScoreboard, 1000);
+  };
+
+  function checkRoleSession() {
+    var cachedRole = localStorage.getItem(ROLE_KEY);
+    if(cachedRole) {
+      currentUserRole = cachedRole;
+      applyRolePermissions();
+    } else {
+      openModalEl(document.getElementById("roleModalOverlay"));
+    }
+  }
+
+  // Prénom Submit
+  document.getElementById("nameForm").onsubmit = function(e){
+    e.preventDefault();
+    var val = document.getElementById("nameInput").value.trim();
+    if(!val) return;
+    organizerName = val;
+    localStorage.setItem(NAME_KEY, val);
+    closeModalEl(document.getElementById("nameModalOverlay"));
+    checkRoleSession();
+  };
+
+  // Rôles
+  document.getElementById("selectUserRoleBtn").onclick = function(){
+    currentUserRole = "user";
+    localStorage.setItem(ROLE_KEY, "user");
+    closeModalEl(document.getElementById("roleModalOverlay"));
+    applyRolePermissions();
+  };
+
+  document.getElementById("selectAdminRoleBtn").onclick = function(){
+    closeModalEl(document.getElementById("roleModalOverlay"));
+    openModalEl(document.getElementById("adminPasswordModalOverlay"));
+  };
+
+  document.getElementById("cancelAdminPasswordBtn").onclick = function(){
+    closeModalEl(document.getElementById("adminPasswordModalOverlay"));
+    openModalEl(document.getElementById("roleModalOverlay"));
+  };
+
+  document.getElementById("adminPasswordForm").onsubmit = function(e){
+    e.preventDefault();
+    var pass = document.getElementById("adminPasswordInput").value;
+    if(pass === ADMIN_PASSWORD) {
+      document.getElementById("passwordError").style.display = "none";
+      document.getElementById("adminPasswordInput").value = "";
+      currentUserRole = "admin";
+      localStorage.setItem(ROLE_KEY, "admin");
+      closeModalEl(document.getElementById("adminPasswordModalOverlay"));
+      applyRolePermissions();
+      showToast("Accès administrateur validé !");
+    } else {
+      document.getElementById("passwordError").style.display = "block";
+    }
+  };
+
+  document.getElementById("changeRoleBtn").onclick = function(){
+    openModalEl(document.getElementById("roleModalOverlay"));
+  };
+
+  // Filtres
+  document.getElementById("searchInput").oninput = function(e){ currentSearchQuery = e.target.value; renderAll(); };
+  document.getElementById("filterCategory").onchange = function(e){ currentFilterCategory = e.target.value; renderAll(); };
+  document.getElementById("filterStatus").onchange = function(e){ currentFilterStatus = e.target.value; renderAll(); };
+
+  // Tâche Form Submit
+  document.getElementById("taskForm").onsubmit = function(e){
+    e.preventDefault();
+    var id = document.getElementById("taskId").value;
+    var links = [];
+    document.querySelectorAll('input[name="taskLinks"]:checked').forEach(function(ch){ links.push(ch.value); });
+
+    var t;
+    if(id) {
+      t = state.tasks[id];
+    } 
+    
+    if(!t) {
+      t = { id: id || uid() };
+    }
+
+    t.title = document.getElementById("taskTitle").value.trim();
+    t.category = document.getElementById("taskCategory").value;
+    t.owner = document.getElementById("taskOwner").value.trim() || "À assigner";
+    t.due = document.getElementById("taskDue").value;
+    t.status = document.getElementById("taskStatus").value;
+    t.notes = document.getElementById("taskNotes").value.trim();
+    t.links = links;
+
+    saveTaskToBackend(t);
+    closeModalEl(document.getElementById("taskModalOverlay"));
+    showToast("Tâche enregistrée avec succès");
+  };
+
+  document.getElementById("addTaskBtn").onclick = function(){ openTaskModal(null); };
+  document.getElementById("cancelTaskBtn").onclick = function(){ closeModalEl(document.getElementById("taskModalOverlay")); };
+
+  document.getElementById("deleteTaskBtn").onclick = function(){
+    var id = document.getElementById("taskId").value;
+    if(id && currentUserRole === 'admin') {
+      if(confirm("Supprimer définitivement cette tâche ?")) {
+        deleteTaskFromBackend(id);
+        closeModalEl(document.getElementById("taskModalOverlay"));
+        showToast("Tâche supprimée");
+      }
+    }
+  };
+
+  // Modifier l'événement (Admin seulement)
+  document.getElementById("editEventBtn").onclick = function(){
+    if(currentUserRole !== "admin") return;
+    document.getElementById("eventNameInput").value = state.info.name;
+    document.getElementById("eventPlaceInput").value = state.info.place || "";
+    document.getElementById("eventDateInput").value = state.info.date || "";
+    openModalEl(document.getElementById("eventModalOverlay"));
+  };
+
+  document.getElementById("cancelEventBtn").onclick = function(){ closeModalEl(document.getElementById("eventModalOverlay")); };
+  document.getElementById("eventForm").onsubmit = function(e){
+    e.preventDefault();
+    if(currentUserRole !== 'admin') return;
+    var info = {
+      name: document.getElementById("eventNameInput").value.trim(),
+      place: document.getElementById("eventPlaceInput").value.trim(),
+      date: document.getElementById("eventDateInput").value
+    };
+    saveEventInfoToBackend(info);
+    closeModalEl(document.getElementById("eventModalOverlay"));
+    showToast("Informations de l'événement mises à jour");
+  };
+
+  // Exporter / Importer
+  document.getElementById("exportBtn").onclick = function(){
+    var dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(state, null, 2));
+    var dl = document.createElement('a');
+    dl.setAttribute("href", dataStr);
+    dl.setAttribute("download", "planning_evenement.json");
+    dl.click();
+  };
+
+  document.getElementById("importBtn").onclick = function(){ 
+    if(currentUserRole === 'admin') document.getElementById("importFile").click(); 
+  };
+  
+  document.getElementById("importFile").onchange = function(e){
+    if(currentUserRole !== 'admin') return;
+    var file = e.target.files[0];
+    if(!file) return;
+    var reader = new FileReader();
+    reader.onload = function(evt){
+      try {
+        var parsed = JSON.parse(evt.target.result);
+        if(parsed && parsed.info){
+          if(isFirebaseConnected) {
+            fbDatabase.ref().set(parsed);
+          } else {
+            state = parsed;
+            saveLocalData();
+            renderAll();
+          }
+          showToast("Importation réussie");
+        } else { alert("Format JSON invalide."); }
+      } catch(err){ alert("Erreur de lecture du fichier."); }
+    };
+    reader.readAsText(file);
+  };
+
+  // Réinitialiser (Admin seulement)
+  document.getElementById("resetBtn").onclick = function(){
+    if(currentUserRole !== 'admin') return;
+    if(confirm("Êtes-vous sûr de vouloir réinitialiser l'application ? Toutes les tâches personnalisées seront perdues.")) {
+      if(isFirebaseConnected) {
+        fbDatabase.ref("tasks").set({});
+        fbDatabase.ref("info").set({ name: "Culte & Festival International", place: "Stade", date: "2026-08-08" });
+      } else {
+        localStorage.removeItem(STORAGE_KEY);
+        state = {
+          info: { name: "Culte & Festival International", place: "Stade", date: "2026-08-08" },
+          tasks: {}
+        };
+        saveLocalData();
+        renderAll();
+      }
+      showToast("Application réinitialisée.");
+    }
+  };
+
+})();
+</script>
+</body>
+</html>
